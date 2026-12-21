@@ -14,6 +14,7 @@ Key features at a glance:
 - Option to skip backup of databases without changes
 - Comprehensive logging
 - Option to run multiple mysqldump processes in parallel
+- Option to create rsync-friendly gzip files for deduplicating backup tools like restic
 - No pip required. All required packages included in Debian & Ubuntu
 - Supervision of the mysqldump process and control of final success message
 - Option to run additional command before and after the backup
