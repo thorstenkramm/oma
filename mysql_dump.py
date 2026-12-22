@@ -173,11 +173,13 @@ class MySQLDump:
             # Base mysqldump command
             mysqldump_base = f"mysqldump {database} {' '.join(self.config.mysqldump_options)}"
 
+            gzip_options = "--rsyncable -c" if self.config.gzip_rsyncable else "-c"
+
             # Construct the full command
             cmd = (
                 f"bash -c '{mysqldump_base} | "
                 f"tee >(tail -n 1 > {temp_path}) | "
-                f"gzip -c > {output_file}'"
+                f"gzip {gzip_options} > {output_file}'"
             )
 
             self.logger.debug(f"Executing command: {cmd}")

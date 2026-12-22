@@ -62,6 +62,14 @@ backup_dir = "/tmp/mysql_backup"
 # Default: [] (No extra arguments)
 #mysqldump_options = ['--single-transaction','--quick']
 
+# Compress dumps with 'gzip --rsyncable'. Optional.
+# A small change in a database then changes only a small part of the
+# compressed dump, instead of everything after the first change.
+# Backup tools that deduplicate (restic, borg) or transfer deltas (rsync)
+# store or transfer much less. The dumps grow by about 1 %.
+# Default: false
+#gzip_rsyncable = true
+
 # Log level, one of debug,info,warning,error. Optional.
 # Default: info
 #log_level = "debug"

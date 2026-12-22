@@ -51,6 +51,7 @@ class Config:
     do_databases: list[str]
     log_level: str
     skip_unchanged_dbs: bool
+    gzip_rsyncable: bool
     link_type: str
     lock_port: int
     zbx: ZbxConfig
@@ -144,6 +145,8 @@ def get_config(config_file: str) -> Config:
         log_level=main_config.get("log_level", "info"),
         # Default: false
         skip_unchanged_dbs=main_config.get("skip_unchanged_dbs", False),
+        # Default: false
+        gzip_rsyncable=main_config.get("gzip_rsyncable", False),
         # Default: 45678 (port for execution lock)
         lock_port=main_config.get("lock_port", 45678),
         zbx=ZbxConfig(

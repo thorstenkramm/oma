@@ -21,6 +21,7 @@ class TestMySQLDump(unittest.TestCase):
         self.mock_config.exclude_databases = ["information_schema", "performance_schema"]
         self.mock_config.parallelism = 2
         self.mock_config.skip_unchanged_dbs = True
+        self.mock_config.gzip_rsyncable = False
         self.mock_config.mysqldump_options = ["--single-transaction", "--quick"]
         self.mock_config.link_type = "hard"
         self.mock_config.do_databases = None  # Add this attribute
@@ -123,6 +124,33 @@ class TestMySQLDump(unittest.TestCase):
 
             # Verify temp file was removed
             mock_remove.assert_called_once_with("/tmp/temp_file")
+
+    @patch('subprocess.Popen')
+    @patch('tempfile.NamedTemporaryFile')
+    @patch('os.path.exists')
+    @patch('os.remove')
+    def test_mysqldump_to_gzip_rsyncable(self, mock_remove, mock_exists, mock_temp_file, mock_popen):
+        """Test that gzip_rsyncable adds --rsyncable to the gzip command."""
+        mock_temp = MagicMock()
+        mock_temp.name = "/tmp/temp_file"
+        mock_temp_file.return_value.__enter__.return_value = mock_temp
+
+        mock_process = MagicMock()
+        mock_process.returncode = 0
+        mock_process.communicate.return_value = (None, b"")
+        mock_popen.return_value.__enter__.return_value = mock_process
+        mock_exists.return_value = True
+
+        self.mysql_dump.mysql_info.get_database_last_change.return_value = datetime.now() - timedelta(hours=1)
+        self.mock_store_manager.get_database_backup_time.return_value = datetime.now() - timedelta(hours=2)
+
+        for rsyncable, expected in ((False, "gzip -c >"), (True, "gzip --rsyncable -c >")):
+            self.mock_config.gzip_rsyncable = rsyncable
+            mock_popen.reset_mock()
+            with patch('builtins.open', mock_open(read_data="-- Dump completed on 2023-01-01 12:00:00")):
+                self.mysql_dump._mysqldump_to_gzip("test")
+            cmd = mock_popen.call_args[0][0]
+            self.assertIn(expected, cmd)
 
     @patch('subprocess.Popen')
     def test_mysqldump_to_gzip_failure(self, mock_popen):

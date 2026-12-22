@@ -88,6 +88,7 @@ backup_dir = "/path/that/does/not/exist"
         self.assertEqual(config.exclude_databases, ['demo1', 'demo2'])
         self.assertEqual(config.log_level, "debug")
         self.assertEqual(config.skip_unchanged_dbs, False)
+        self.assertFalse(config.gzip_rsyncable)
         self.assertEqual(config.zbx.item_key, "oma.log")
         self.assertEqual(config.zbx.sender_bin, "./test_data/zabbix_sender")
         self.assertEqual(config.zbx.agent_conf, "/tmp/zabbix_agent.conf")
