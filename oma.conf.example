@@ -48,6 +48,14 @@ backup_dir = "/tmp/mysql_backup"
 # If not given, it's expected in the default path.
 #mysql_bin = "/usr/local/bin/mysql"
 
+# Path to a MySQL option file with the credentials and connection settings,
+# for example user, password and socket in a [client] section. Optional.
+# OMA passes it as '--defaults-file=...' to mysql and mysqldump. Only this file
+# is read then, the default option files like /etc/mysql/my.cnf and ~/.my.cnf
+# are ignored. Use it to back up a second MySQL instance on the same host.
+# Default: "" (mysql and mysqldump read their default option files)
+#defaults_file = "/root/.my-instance2.cnf"
+
 # List of databases to exclude from backup.
 # 'information_schema', 'sys', 'performance_schema' are always excluded
 # Mutually exclusive with 'do_databases'.
@@ -58,7 +66,9 @@ backup_dir = "/tmp/mysql_backup"
 # Mutually exclusive with 'exclude_databases'.
 #do_databases = ['example3','example4']
 
-# List of command line arguments appended to mysqldump processes. Optional.
+# List of command line arguments passed to mysqldump processes. Optional.
+# Each list entry is passed as exactly one argument, do not put several
+# options into one entry.
 # Default: [] (No extra arguments)
 #mysqldump_options = ['--single-transaction','--quick']
 
@@ -67,6 +77,8 @@ backup_dir = "/tmp/mysql_backup"
 # compressed dump, instead of everything after the first change.
 # Backup tools that deduplicate (restic, borg) or transfer deltas (rsync)
 # store or transfer much less. The dumps grow by about 1 %.
+# Requires GNU gzip 1.7 or newer. If the installed gzip does not support
+# '--rsyncable' (e.g. BSD or macOS gzip), all dumps fail.
 # Default: false
 #gzip_rsyncable = true
 

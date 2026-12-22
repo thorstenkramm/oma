@@ -68,6 +68,27 @@ class TestEncodeDatabaseName(unittest.TestCase):
 
 class TestMySQLInfo(unittest.TestCase):
 
+    @patch('mysql_info.get_dir_info', return_value=MockDirInfo('/var/lib/mysql'))
+    @patch('subprocess.run')
+    def test_defaults_file(self, mock_subprocess_run, mock_get_dir_info):
+        """
+        Test that '--defaults-file' is the first argument of each mysql call.
+        """
+        mock_subprocess_run.side_effect = [MagicMock(stdout='/var/lib/mysql\n'), MagicMock(stdout='db1\nmysql\n')]
+
+        mysql_info = MySQLInfo(mysql_bin='custom_mysql', defaults_file='/root/.my-instance2.cnf')
+
+        self.assertEqual(mysql_info.defaults_file, '/root/.my-instance2.cnf')
+        self.assertEqual(mysql_info.databases, ['db1', 'mysql'])
+        defaults_arg = '--defaults-file=/root/.my-instance2.cnf'
+        expected_calls = [
+            call(['custom_mysql', defaults_arg, '-N', '-e', 'SELECT @@datadir'],
+                 check=True, capture_output=True, text=True),
+            call(['custom_mysql', defaults_arg, '-e', 'show databases', '-N'],
+                 check=True, capture_output=True, text=True)
+        ]
+        self.assertEqual(mock_subprocess_run.call_args_list, expected_calls)
+
     @patch('mysql_info.get_dir_last_change')
     @patch('mysql_info.get_dir_info', return_value=MockDirInfo('/var/lib/mysql'))  # Use MockDirInfo
     @patch('subprocess.run')

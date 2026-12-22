@@ -18,6 +18,8 @@ class TestMySQLDump(unittest.TestCase):
         # Create mocks for dependencies
         self.mock_config = MagicMock(spec=Config)
         self.mock_config.mysql_bin = "/usr/bin/mysql"
+        self.mock_config.mysqldump_bin = "mysqldump"
+        self.mock_config.defaults_file = ""
         self.mock_config.exclude_databases = ["information_schema", "performance_schema"]
         self.mock_config.parallelism = 2
         self.mock_config.skip_unchanged_dbs = True
@@ -150,7 +152,67 @@ class TestMySQLDump(unittest.TestCase):
             with patch('builtins.open', mock_open(read_data="-- Dump completed on 2023-01-01 12:00:00")):
                 self.mysql_dump._mysqldump_to_gzip("test")
             cmd = mock_popen.call_args[0][0]
-            self.assertIn(expected, cmd)
+            self.assertEqual(cmd[:2], ["bash", "-c"])
+            self.assertIn(expected, cmd[2])
+
+    @patch('subprocess.Popen')
+    @patch('tempfile.NamedTemporaryFile')
+    @patch('os.path.exists')
+    @patch('os.remove')
+    def test_mysqldump_command_line(self, mock_remove, mock_exists, mock_temp_file, mock_popen):
+        """Test binary, defaults file, option order and quoting of the mysqldump command."""
+        mock_temp = MagicMock()
+        mock_temp.name = "/tmp/temp_file"
+        mock_temp_file.return_value.__enter__.return_value = mock_temp
+
+        mock_process = MagicMock()
+        mock_process.returncode = 0
+        mock_process.communicate.return_value = (None, b"")
+        mock_popen.return_value.__enter__.return_value = mock_process
+        mock_exists.return_value = True
+
+        self.mysql_dump.mysql_info.get_database_last_change.return_value = datetime.now() - timedelta(hours=1)
+        self.mock_store_manager.get_database_backup_time.return_value = datetime.now() - timedelta(hours=2)
+
+        def run(database):
+            mock_popen.reset_mock()
+            with patch('builtins.open', mock_open(read_data="-- Dump completed on 2023-01-01 12:00:00")):
+                self.mysql_dump._mysqldump_to_gzip(database)
+            return mock_popen.call_args
+
+        # Defaults: options are placed before the database name
+        script = run("test")[0][0][2]
+        self.assertTrue(
+            script.startswith("mysqldump --single-transaction --quick test | "),
+            f"Unexpected command: {script}"
+        )
+        # The command is not handed to an additional shell
+        self.assertNotIn("shell", run("test")[1])
+
+        # Custom binary and defaults file. The defaults file must be the first argument.
+        self.mock_config.mysqldump_bin = "/opt/my sql/bin/mysqldump"
+        self.mock_config.defaults_file = "/root/.my-instance2.cnf"
+        script = run("test")[0][0][2]
+        self.assertTrue(
+            script.startswith(
+                "'/opt/my sql/bin/mysqldump' --defaults-file=/root/.my-instance2.cnf "
+                "--single-transaction --quick test | "
+            ),
+            f"Unexpected command: {script}"
+        )
+
+        # Database names and options with shell special characters are quoted
+        self.mock_config.mysqldump_bin = "mysqldump"
+        self.mock_config.defaults_file = ""
+        self.mock_config.mysqldump_options = ["--where=name = 'a b'"]
+        self.mock_store_manager.current_dir.path = "/tmp/back up"
+        script = run("it's; rm -rf")[0][0][2]
+        self.assertEqual(
+            script,
+            "mysqldump '--where=name = '\"'\"'a b'\"'\"'' 'it'\"'\"'s; rm -rf' | "
+            "tee >(tail -n 1 > /tmp/temp_file) | "
+            "gzip -c > '/tmp/back up/it'\"'\"'s; rm -rf.sql.gz'"
+        )
 
     @patch('subprocess.Popen')
     def test_mysqldump_to_gzip_failure(self, mock_popen):
@@ -166,7 +228,10 @@ class TestMySQLDump(unittest.TestCase):
         self.mock_store_manager.get_database_backup_time.return_value = datetime.now() - timedelta(hours=2)
 
         # Mock tempfile.NamedTemporaryFile
-        with patch('tempfile.NamedTemporaryFile', return_value=MagicMock(name="/tmp/temp_file")):
+        mock_temp = MagicMock()
+        mock_temp.name = "/tmp/temp_file"
+        with patch('tempfile.NamedTemporaryFile') as mock_temp_file:
+            mock_temp_file.return_value.__enter__.return_value = mock_temp
             # Call _mysqldump_to_gzip and expect exception
             with self.assertRaises(Exception):
                 self.mysql_dump._mysqldump_to_gzip("test")

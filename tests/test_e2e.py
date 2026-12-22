@@ -1,4 +1,6 @@
+import shutil
 import socket
+import tempfile
 import time
 import unittest
 import subprocess
@@ -58,7 +60,7 @@ class TestEndToEnd(unittest.TestCase):
             )
             # Validate mysqldump options have been applied
             self.assertIn(
-                f"Executing command: bash -c 'mysqldump {database} --single-transaction --quick",
+                f"Executing command: bash -c 'mysqldump --single-transaction --quick {database} ",
                 log_content,
                 "mysqldump options not applied"
             )
@@ -158,7 +160,7 @@ class TestEndToEnd(unittest.TestCase):
             )
             # Validate mysqldump options have been applied
             self.assertIn(
-                f"Executing command: bash -c 'mysqldump {database} --single-transaction --quick",
+                f"Executing command: bash -c 'mysqldump --single-transaction --quick {database} ",
                 log_content,
                 "mysqldump options not applied"
             )
@@ -306,6 +308,72 @@ class TestEndToEnd(unittest.TestCase):
                 except subprocess.TimeoutExpired:
                     proc2.kill()
                     proc2.wait()
+
+    def test_13_defaults_file_and_mysqldump_bin(self):
+        """
+        Run the backup with a custom mysqldump binary and credentials taken from 'defaults_file' only.
+        """
+        # The first instance of the previous test might still be running. Wait for it to
+        # finish, it uses the same backup directory.
+        for _ in range(60):
+            if not is_port_in_use():
+                break
+            time.sleep(1)
+        self.assertFalse(is_port_in_use(), "Previous OMA instance still running.")
+        time.sleep(3)
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            # An empty home directory, so ~/.my.cnf is not found
+            home_dir = os.path.join(tmp_dir, "home")
+            os.mkdir(home_dir)
+            defaults_file = os.path.join(tmp_dir, "client.cnf")
+            user_defaults_file = os.path.expanduser("~/.my.cnf")
+            if os.path.exists(user_defaults_file):
+                shutil.copy(user_defaults_file, defaults_file)
+            else:
+                with open(defaults_file, "w") as f:
+                    f.write("[client]\n")
+            # A wrapper recording the arguments it has been called with
+            wrapper_log = os.path.join(tmp_dir, "wrapper.log")
+            wrapper = os.path.join(tmp_dir, "mysqldump wrapper")
+            with open(wrapper, "w") as f:
+                f.write(f'#!/bin/sh\necho "$@" >> "{wrapper_log}"\nexec mysqldump "$@"\n')
+            os.chmod(wrapper, 0o755)
+            config_file = os.path.join(tmp_dir, "oma.conf")
+            with open("test_data/run2.conf", "r") as f:
+                config = f.read()
+            config = config.replace(
+                "[main]",
+                f'[main]\nmysqldump_bin = "{wrapper}"\ndefaults_file = "{defaults_file}"'
+            )
+            with open(config_file, "w") as f:
+                f.write(config)
+
+            response = subprocess.run(
+                ["./oma", "-c", config_file],
+                check=False,
+                capture_output=True,
+                env={**os.environ, "HOME": home_dir},
+            )
+            time.sleep(3)
+            print(response.stdout.decode())
+            print(response.stderr.decode())
+            self.assertEqual(response.returncode, 0)
+
+            log_content = self.__read_log()
+            self.assertNotIn("ERROR", log_content, "Errors found in the log file")
+            with open(wrapper_log, "r") as f:
+                wrapper_calls = f.read().splitlines()
+
+        databases = [db for db in self.databases if not db.startswith("skip")]
+        for database in databases:
+            self.assertIn(f"INFO DB '{database}': Backup successfully", log_content)
+            # The wrapper has been called with the defaults file as first argument
+            self.assertIn(
+                f"--defaults-file={defaults_file} --single-transaction --quick {database}",
+                wrapper_calls,
+                "mysqldump_bin or defaults_file not applied"
+            )
 
     def __run_backup(self, config: str = "run1", expected_exit_code: int = 0):
         response = subprocess.run(

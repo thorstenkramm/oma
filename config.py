@@ -46,6 +46,7 @@ class Config:
     delete_before: bool
     mysqldump_bin: str
     mysql_bin: str
+    defaults_file: str
     mysqldump_options: list[str]
     exclude_databases: list[str]
     do_databases: list[str]
@@ -133,6 +134,8 @@ def get_config(config_file: str) -> Config:
         mysqldump_bin=main_config.get("mysqldump_bin", "mysqldump"),
         # Default: "mysql" (in PATH)
         mysql_bin=main_config.get("mysql_bin", "mysql"),
+        # Default: "" (MySQL tools read their default option files)
+        defaults_file=main_config.get("defaults_file", ""),
         # Default: "hard"
         link_type=link_type,
         # Default: empty list
@@ -163,6 +166,10 @@ def get_config(config_file: str) -> Config:
             terminate_conditions_timeout=conditions_config.get("terminate_conditions_timeout", 0),
         )
     )
+
+    # Verify the MySQL option file exists
+    if config.defaults_file and not os.path.isfile(config.defaults_file):
+        raise ValueError(f"MySQL defaults file does not exist: {config.defaults_file}")
 
     # Reject pointless configs
     if config.parallelism == 0:

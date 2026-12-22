@@ -107,8 +107,27 @@ backup_dir = "/path/that/does/not/exist"
         self.assertFalse(config.delete_before)
         self.assertEqual(config.mysqldump_bin, "mysqldump")
         self.assertEqual(config.mysql_bin, "mysql")
+        self.assertEqual(config.defaults_file, "")
         self.assertEqual(config.mysqldump_options, [])
         self.assertEqual(config.log_level, "info")
+
+    def test_defaults_file(self):
+        """Test that defaults_file is read and must point to an existing file."""
+        defaults_file = os.path.join(self.test_dir, "client.cnf")
+        config_path = os.path.join(self.test_dir, "defaults_file.toml")
+        with open(config_path, "w") as f:
+            f.write(
+                "[main]\n"
+                f"backup_dir = \"{self.backup_dir}\"\n"
+                f"defaults_file = \"{defaults_file}\"\n")
+
+        with self.assertRaises(ValueError) as context:
+            get_config(config_path)
+        self.assertIn("MySQL defaults file does not exist", str(context.exception))
+
+        with open(defaults_file, "w") as f:
+            f.write("[client]\n")
+        self.assertEqual(get_config(config_path).defaults_file, defaults_file)
 
     def test_file_not_found(self):
         """Test behavior when config file doesn't exist."""

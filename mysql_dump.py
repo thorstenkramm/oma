@@ -1,6 +1,7 @@
 import multiprocessing
 import os
 import re
+import shlex
 import subprocess
 import tempfile
 from dataclasses import dataclass
@@ -44,7 +45,7 @@ class MySQLDump:
         self.config = config
         self.store_manager = store_manager
         store_manager.link_type = config.link_type
-        self.mysql_info = MySQLInfo(mysql_bin=config.mysql_bin)
+        self.mysql_info = MySQLInfo(mysql_bin=config.mysql_bin, defaults_file=config.defaults_file)
 
     def execute(self) -> BackupResult:
         """
@@ -175,25 +176,31 @@ class MySQLDump:
 
         try:
             self.store_manager.store_database_backup_time(database)
-            # Base mysqldump command
-            mysqldump_base = f"mysqldump {database} {' '.join(self.config.mysqldump_options)}"
+            # Base mysqldump command. MySQL accepts '--defaults-file' only as the very
+            # first argument. The options go before the database name, so option-file
+            # options given in 'mysqldump_options' work too.
+            mysqldump_args = [self.config.mysqldump_bin]
+            if self.config.defaults_file:
+                mysqldump_args.append(f"--defaults-file={self.config.defaults_file}")
+            mysqldump_args.extend(self.config.mysqldump_options)
+            mysqldump_args.append(database)
+            mysqldump_base = " ".join(shlex.quote(str(arg)) for arg in mysqldump_args)
 
             gzip_options = "--rsyncable -c" if self.config.gzip_rsyncable else "-c"
 
-            # Construct the full command
-            cmd = (
-                f"bash -c '{mysqldump_base} | "
-                f"tee >(tail -n 1 > {temp_path}) | "
-                f"gzip {gzip_options} > {output_file}'"
+            # Construct the full pipeline, executed by bash because of the process substitution
+            script = (
+                f"{mysqldump_base} | "
+                f"tee >(tail -n 1 > {shlex.quote(temp_path)}) | "
+                f"gzip {gzip_options} > {shlex.quote(output_file)}"
             )
 
-            self.logger.debug(f"Executing command: {cmd}")
+            self.logger.debug(f"Executing command: bash -c {shlex.quote(script)}")
 
             # Execute the command
             with subprocess.Popen(
-                    cmd,
+                    ["bash", "-c", script],
                     stderr=subprocess.PIPE,
-                    shell=True,
             ) as process:
 
                 # Wait for completion

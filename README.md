@@ -77,6 +77,11 @@ database you can for example create a file `~/.my.cnf` and put the password for 
 Alternatively you can setup passwordless access via the authentication socket. The latter is since MySQL 8.X the default
 on most installations.
 
+To use a dedicated credentials file, for example to back up a second MySQL instance on the same host, point the
+option `defaults_file` to a MySQL option file containing `user`, `password` and `socket` in a `[client]` section.
+OMA passes it as `--defaults-file` to `mysql` and `mysqldump`. Only this file is read then, the default option files
+are ignored.
+
 ## Conditions
 
 Conditions are commands that are executed before and after the backup. You can hook in your commands at three different

@@ -91,10 +91,22 @@ def encode_database_name(name: str) -> str:
 
 
 class MySQLInfo:
-    def __init__(self, mysql_bin='mysql'):
+    def __init__(self, mysql_bin='mysql', defaults_file=''):
         self.mysql_bin = mysql_bin
+        self.defaults_file = defaults_file
         self.data_dir = get_dir_info(self.get_data_dir())
         self.databases = self.get_databases()
+
+    def _mysql_cmd(self, *args: str) -> list[str]:
+        """
+        Build the mysql command line.
+        MySQL accepts '--defaults-file' only as the very first argument.
+        """
+        cmd = [self.mysql_bin]
+        if self.defaults_file:
+            cmd.append(f"--defaults-file={self.defaults_file}")
+        cmd.extend(args)
+        return cmd
 
     def get_data_dir(self) -> str:
         """
@@ -104,7 +116,7 @@ class MySQLInfo:
             str: Path to the MySQL data directory
         """
         # Execute SQL query to get the data directory
-        cmd = [self.mysql_bin, "-N", "-e", "SELECT @@datadir"]
+        cmd = self._mysql_cmd("-N", "-e", "SELECT @@datadir")
 
         result = subprocess.run(cmd, check=True, capture_output=True, text=True)
 
@@ -120,7 +132,7 @@ class MySQLInfo:
         """
 
         # Execute the MySQL command to show databases
-        cmd = [self.mysql_bin, "-e", "show databases", "-N"]
+        cmd = self._mysql_cmd("-e", "show databases", "-N")
         result = subprocess.run(cmd, check=True, capture_output=True, text=True)
 
         # Split the output by newlines and filter out empty strings
