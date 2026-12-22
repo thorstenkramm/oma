@@ -1,3 +1,4 @@
+import multiprocessing
 import os
 import re
 import subprocess
@@ -88,7 +89,11 @@ class MySQLDump:
             return BackupResult()
 
         parallelism = calc_parallelism(self.config.parallelism)
-        with ProcessPoolExecutor(max_workers=parallelism) as executor:
+        # Always fork the workers. Since Python 3.14 the default start method on Linux
+        # is 'forkserver'. Workers started that way do not inherit the log handlers of
+        # the main process and all their log messages would be lost.
+        mp_context = multiprocessing.get_context("fork")
+        with ProcessPoolExecutor(max_workers=parallelism, mp_context=mp_context) as executor:
             self.logger.info(
                 f"Will start {parallelism} parallel mysqldump processes using "
                 f"options {self.config.mysqldump_options}")
